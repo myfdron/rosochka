@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bloom</title><style>html,body{margin:0;background:#000;height:100%;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style><canvas></canvas><script>
+const c=document.querySelector('canvas'),g=c.getContext('2d',{alpha:false});const TAU=Math.PI*2,cl=(x,a,b)=>Math.max(a,Math.min(b,x)),ct=Math.cos(.73),st=Math.sin(.73);let start=performance.now();c.onclick=()=>start=performance.now();
+// Each surface coordinate is affine in bloom. Cache the original geometry and finite differences.
+const data=[];function point(ring,j,u,v){const a=j*TAU/[3,5,7,9,11][ring]+ring*.76,R=[.23,.40,.60,.83,1.04][ring],width=[.83,.91,.78,.65,.57][ring],rr=R*(.12*u+.88*Math.pow(u,1.35))*(1-.20*v*v),theta=a+v*width*(.20+.80*Math.sin(u*Math.PI*.66))+u*.30,co=Math.cos(theta),si=Math.sin(theta);return [(.045+.40*rr)*co,-.48+(.99-ring*.105)*Math.sin(u*1.65)+ring*.035+.13*v*v*u+.055*Math.cos(v*5+j)*u*u*u,(.045+.40*rr)*si,.60*rr*co,-.37*ring/4*u*u,.60*rr*si]}
+for(let ring=0;ring<5;ring++)for(let j=0;j<[3,5,7,9,11][ring];j++)for(let u=.01;u<=1;u+=.012)for(let v=-1;v<=1;v+=.022){let p=point(ring,j,u,v),q=point(ring,j,u+.005,v),r=point(ring,j,u,v+.005);data.push(...p,...q.map((x,i)=>x-p[i]),...r.map((x,i)=>x-p[i]),(.23+.77*cl(Math.min((1-u)*20,(1-Math.abs(v))*12),0,1))*(.65+.35*u))}
+const mesh=new Float64Array(data);data.length=0;let zb,lum,cols=0,rows=0,prevB=-1;const geom=new Float64Array(mesh.length/19*7);let last=0;
+function frame(now){requestAnimationFrame(frame);if(now-last<1000/30-2)return;last=now;let t=(now-start)/1000,b=1-Math.pow(1-cl(t/5,0,1),3),w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2);if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}g.setTransform(d,0,0,d,0,0);g.fillStyle='#000';g.fillRect(0,0,w,h);let size=Math.min(w,h)*.88,cell=Math.max(3.2,size/105),nc=Math.floor(size/cell),nr=Math.floor(size/(cell*1.13));if(nc!==cols||nr!==rows){cols=nc;rows=nr;zb=new Float32Array(cols*rows);lum=new Float32Array(cols*rows)}zb.fill(-1e9);
+if(b!==prevB){prevB=b;for(let i=0,k=0;i<mesh.length;i+=19,k+=7){let ax=mesh[i+6]+b*mesh[i+9],ay=mesh[i+7]+b*mesh[i+10],az=mesh[i+8]+b*mesh[i+11],bx=mesh[i+12]+b*mesh[i+15],by=mesh[i+13]+b*mesh[i+16],bz=mesh[i+14]+b*mesh[i+17],nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,len=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;geom[k]=mesh[i]+b*mesh[i+3];geom[k+1]=mesh[i+1]+b*mesh[i+4];geom[k+2]=mesh[i+2]+b*mesh[i+5];geom[k+3]=nx/len;geom[k+4]=ny/len;geom[k+5]=nz/len;geom[k+6]=mesh[i+18]}}
+let co=Math.cos(t*.23),si=Math.sin(t*.23),scale=cols*.39,lx=-.49*co+.44*si,lz=.49*si+.44*co;for(let k=0;k<geom.length;k+=7){let X=geom[k]*co-geom[k+2]*si,y=geom[k+1],z=geom[k]*si+geom[k+2]*co,Y=y*ct-z*st,Z=y*st+z*ct,f=3.8/(3.8-Z),px=Math.round(cols*.5+X*f*scale),py=Math.round(rows*.52-Y*f*scale/1.13);if(px<0||px>=cols||py<0||py>=rows)continue;let j=py*cols+px;if(Z>zb[j]){zb[j]=Z;let light=Math.abs(geom[k+3]*lx+geom[k+4]*.75+geom[k+5]*lz);lum[j]=(.13+.76*Math.pow(light,2.4))*geom[k+6]}}
+let chars=' .,:;irsxX%#@',ox=(w-cols*cell)/2,oy=(h-rows*cell*1.13)/2;g.font=`${cell*1.34}px monospace`;g.textAlign='center';g.textBaseline='middle';for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){let k=y*cols+x;if(zb[k]<-1e8)continue;let l=lum[k],hi=Math.pow(cl((l-.40)/.43,0,1),2),red=Math.round(70+185*Math.min(1,l*1.7)),green=Math.round(3+210*hi),blue=Math.round(30+80*l+105*hi);g.fillStyle=`rgb(${red},${green},${blue})`;g.fillText(chars[cl(Math.floor(l*15)+2,2,chars.length-1)],ox+x*cell,oy+y*cell*1.13)}}requestAnimationFrame(frame);
+</script><style>
+#editor{position:fixed;z-index:2;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(88vw,620px);border:1px solid #24252b;border-radius:14px;overflow:hidden;background:#101116;color:#b9bbc5;font:clamp(9px,2.45vw,14px)/1.65 monospace;box-shadow:0 10px 40px #0008;pointer-events:none}#bar{display:flex;align-items:center;gap:8px;padding:12px 15px;border-bottom:1px solid #202127;color:#858791}#bar i{width:10px;height:10px;border-radius:50%;background:#ed625b}#bar i:nth-child(2){background:#e9b64b}#bar i:nth-child(3){background:#43bf64}#bar span{margin-left:8px}#bar b{margin-left:auto;font-weight:normal}#lines{height:8.25em;overflow:hidden;padding:8px 0} .ln{display:flex;white-space:pre;overflow:hidden;padding:0 10px}.ln.active{background:#191c25}.num{color:#51535e;width:2.5em;flex:none;text-align:right;margin-right:1em}.kw{color:#d879a5}.fn{color:#80b9d7}.val{color:#d9b783}.cm{color:#728579}.cursor{display:inline-block;width:.55em;height:1em;background:#e6b2d3;vertical-align:middle;animation:blink .8s steps(1) infinite}@keyframes blink{50%{opacity:0}}@media(max-height:550px){#editor{width:min(42vw,440px);left:12px;transform:none;top:12px}#lines{height:6.6em}}
+</style><div id="editor" aria-hidden="true"><div id="bar"><i></i><i></i><i></i><span>bloom.py — main()</span><b>×</b></div><div id="lines"></div></div><script>
+(()=>{const source=`import math
+from time import perf_counter
+
+LAYERS = [3, 5, 7, 9, 11]
+RADII = [.23, .40, .60, .83, 1.04]
+
+def petal(layer, i, u, v, bloom):
+    angle = 2 * math.pi * i / LAYERS[layer]
+    angle += layer * .76
+    radius = RADII[layer] * u ** 1.35
+    spread = .40 + .60 * bloom
+    x = radius * spread * math.cos(angle)
+    z = radius * spread * math.sin(angle)
+    return x, z
+
+# Build the surface and cache geometry
+mesh = build_petals(LAYERS)
+
+def main():
+    start = perf_counter()
+    while running:
+        t = perf_counter() - start
+        bloom = ease_out(t / 5)
+        rotate(mesh, t * .23)
+        shade(mesh, light)
+        render_ascii(mesh, bloom)
+
+main()` .split('\n');const box=document.getElementById('lines');let row=0,pos=0;function paint(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/(#.*$)|(\b(?:import|from|def|return|while)\b)|(\b(?:petal|main|render_ascii|rotate|shade|build_petals|ease_out)\b)|(\b\d+(?:\.\d+)?\b)/g,(m,a,b,c,d)=>'<span class="'+(a?'cm':b?'kw':c?'fn':'val')+'">'+m+'</span>')}function tick(){let out='';for(let j=Math.max(0,row-4);j<=row;j++){out+='<div class="ln '+(j===row?'active':'')+'"><span class="num">'+(j+1)+'</span><span>'+paint(j===row?source[j].slice(0,pos):source[j])+(j===row?'<span class="cursor"></span>':'')+'</span></div>'}box.innerHTML=out;if(pos<source[row].length){pos+=2;setTimeout(tick,45)}else if(row<source.length-1){row++;pos=0;setTimeout(tick,130)}else{setTimeout(()=>{row=17;pos=0;tick()},1800)}}tick()})();
+</script></html>
